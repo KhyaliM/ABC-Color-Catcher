@@ -1,0 +1,82 @@
+
+name: Build ABC Color Catcher APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check and extract game ZIP
+        run: |
+          test -f "abc-&-color-catcher.zip"
+          mkdir app
+          unzip -q "abc-&-color-catcher.zip" -d app
+          test -f app/package.json
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK packages
+        run: |
+          sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Install dependencies and Capacitor
+        working-directory: app
+        run: |
+          npm install --no-audit --no-fund
+          npm install @capacitor/core@^8 @capacitor/cli@^8 @capacitor/android@^8 --no-audit --no-fund
+
+      - name: Configure Capacitor
+        working-directory: app
+        run: |
+          cat > capacitor.config.json <<'EOF'
+          {
+            "appId": "com.khyali.abccolorcatcher",
+            "appName": "ABC & Color Catcher",
+            "webDir": "dist"
+          }
+          EOF
+
+      - name: Build web game
+        working-directory: app
+        run: npm run build
+
+      - name: Create Android project
+        working-directory: app
+        run: npx cap add android
+
+      - name: Sync Android project
+        working-directory: app
+        run: npx cap sync android
+
+      - name: Build APK
+        working-directory: app/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ABC-Color-Catcher-APK
+          path: app/android/app/build/outputs/apk/debug/app-debug.apk
